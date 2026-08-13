@@ -211,6 +211,32 @@ Bấm nút **Reload** màu xanh trong tab Web, mở
 - Nếu worker bị khởi động lại giữa chừng, job đang chạy sẽ mất và người dùng cần
   tải lên lại.
 
+### Gặp lỗi "Internal Server Error"?
+
+**Bước 1 — chạy script chẩn đoán** trong Bash console:
+
+```bash
+cd ~/Di_van_chuyen-doi-so/app && python3 check_deploy.py
+```
+
+Script kiểm tra phiên bản Python, thư viện, cấu trúc tệp, khả năng import app,
+quyền ghi, dung lượng đĩa, công cụ giải nén và biến môi trường; in ra ĐẠT/LỖI
+từng mục kèm cách khắc phục.
+
+**Bước 2 — đọc Error log.** Tab **Web** → mục **Log files** → **Error log**.
+Traceback nằm ở cuối tệp, cho biết chính xác dòng nào hỏng.
+
+Các nguyên nhân hay gặp:
+
+| Triệu chứng trong log | Nguyên nhân | Cách sửa |
+|---|---|---|
+| `ModuleNotFoundError: No module named 'app'` | Sai đường dẫn trong tệp WSGI | Kiểm tra biến `PROJECT` khớp tên thư mục đã clone |
+| `ModuleNotFoundError: No module named 'flask'` | Chưa điền virtualenv ở tab Web | Điền `/home/<tài_khoản>/.virtualenvs/bienmuc` |
+| `RuntimeError: Không tìm thấy app.py trong…` | Tên thư mục dự án khác | Log in ra sẵn danh sách thư mục nhà, sửa `PROJECT` cho khớp |
+| Trang hiện nhưng mất định dạng | Chưa khai báo Static files | Thêm `/static/` → `…/app/static/` ở tab Web |
+
+Sửa xong nhớ bấm **Reload** ở tab Web.
+
 ### Cập nhật code về sau
 
 ```bash
