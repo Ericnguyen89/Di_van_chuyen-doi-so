@@ -115,19 +115,10 @@ def _extract_rarfile(archive: Path, dest: Path) -> str:
     return "rarfile"
 
 
-def _extract_py7zr(archive: Path, dest: Path) -> str:
-    try:
-        import py7zr  # type: ignore
-    except ImportError as exc:  # pragma: no cover - phụ thuộc tuỳ chọn
-        raise ExtractError("Chưa cài thư viện py7zr") from exc
-    with py7zr.SevenZipFile(str(archive), mode="r") as zf:
-        zf.extractall(path=str(dest))
-    return "py7zr"
-
-
 BACKENDS = {
     ".zip": (_extract_zip_python, _extract_bsdtar, _extract_unar),
-    ".rar": (_extract_bsdtar, _extract_unar, _extract_unrar, _extract_rarfile, _extract_py7zr),
+    # py7zr KHÔNG đọc được RAR (chỉ .7z) nên không có mặt ở đây.
+    ".rar": (_extract_bsdtar, _extract_unar, _extract_unrar, _extract_rarfile),
 }
 
 
@@ -142,12 +133,14 @@ def available_rar_backends() -> list[str]:
         found.append("unar")
     if _which("unrar", "rar"):
         found.append("unrar")
-    for module, label in (("rarfile", "rarfile"), ("py7zr", "py7zr")):
-        try:
-            __import__(module)
-            found.append(label)
-        except ImportError:
-            pass
+    # rarfile chỉ là lớp bọc quanh unrar/unar/bsdtar — không có công cụ ngoài thì
+    # nó cũng bó tay, nên chỉ tính là khả dụng khi nó tự tìm được công cụ.
+    try:
+        import rarfile
+        rarfile.tool_setup()
+        found.append("rarfile")
+    except Exception:
+        pass
     return found
 
 
@@ -191,6 +184,8 @@ def extract(archive: Path, dest: Path) -> ExtractResult:
         return ExtractResult(root=find_content_root(dest), backend=name, file_count=count)
 
     hint = ""
-    if suffix == ".rar":
-        hint = " Gợi ý: cài công cụ đọc RAR bằng `brew install unar` (hoặc `pip install rarfile`)."
+    if suffix == ".rar" and not available_rar_backends():
+        hint = (" Máy chủ chưa có công cụ đọc RAR. Cách nhanh nhất: nén lại thư mục"
+                " thành tệp .zip rồi tải lên (ZIP luôn dùng được). Nếu có quyền cài đặt:"
+                " macOS `brew install unar`, Linux `apt install unar`.")
     raise ExtractError("Không giải nén được tệp." + hint + " Chi tiết: " + " | ".join(errors))

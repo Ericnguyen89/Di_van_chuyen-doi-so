@@ -3,14 +3,18 @@
 Sửa các hằng số ở đây là đủ để đổi quy tắc chuyển đổi, không cần chạm code khác.
 """
 
+import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # ---------------------------------------------------------------- Upload ----
 ALLOWED_EXTENSIONS = {".zip", ".rar"}
-MAX_UPLOAD_BYTES = 1024 * 1024 * 1024  # 1 GB
-JOB_TTL_SECONDS = 6 * 3600  # dọn job cũ sau 6 giờ
+# Máy chủ chia sẻ (PythonAnywhere…) giới hạn cỡ request và dung lượng đĩa nhỏ hơn
+# nhiều so với máy cá nhân — đặt biến môi trường MAX_UPLOAD_MB để hạ giới hạn.
+MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_MB", "1024")) * 1024 * 1024
+# Dọn job cũ; trên máy chủ chia sẻ nên để ngắn cho đỡ tốn đĩa.
+JOB_TTL_SECONDS = int(os.environ.get("JOB_TTL_HOURS", "6")) * 3600
 
 # Bỏ qua rác hệ điều hành / file khoá của Excel
 IGNORED_NAME_PREFIXES = ("~$", "._", ".")

@@ -116,6 +116,105 @@ Toàn bộ quy tắc nằm trong [core/config.py](core/config.py):
 ## Lưu ý vận hành
 
 - Mỗi lần tải lên tạo một thư mục trong `jobs/`, tự xoá sau 6 giờ
-  (`JOB_TTL_SECONDS`).
-- App chạy bằng `python app.py` là server phát triển. Khi triển khai thật nên
-  dùng `gunicorn -w 2 -t 600 app:app` phía sau nginx và bật HTTPS.
+  (`JOB_TTL_HOURS`).
+- `python app.py` là server phát triển, chỉ dùng để thử trên máy.
+- **Trạng thái job nằm trong RAM của tiến trình.** Vì vậy phải chạy **một
+  process duy nhất**, ví dụ `gunicorn -w 1 --threads 8 -t 600 app:app`. Nhiều
+  worker sẽ khiến request hỏi tiến độ rơi vào worker không giữ job đó và báo 404.
+
+### Biến môi trường
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `SECRET_KEY` | *(chuỗi dev)* | Khoá ký cookie phiên. **Bắt buộc đặt khi chạy thật.** |
+| `MAX_UPLOAD_MB` | `1024` | Giới hạn cỡ tệp tải lên |
+| `JOB_TTL_HOURS` | `6` | Bao lâu thì xoá thư mục job cũ |
+
+## Triển khai lên PythonAnywhere
+
+### 1. Tạo tài khoản và lấy mã nguồn
+
+Đăng ký tại [pythonanywhere.com](https://www.pythonanywhere.com), mở tab
+**Consoles → Bash**:
+
+```bash
+git clone https://github.com/Ericnguyen89/Di_van_chuyen-doi-so.git
+cd Di_van_chuyen-doi-so
+```
+
+### 2. Kiểm tra máy chủ có đọc được RAR không
+
+Đây là điểm dễ vướng nhất — PythonAnywhere không cho `sudo` nên không tự cài
+được công cụ hệ thống:
+
+```bash
+which bsdtar unar unrar 7z
+```
+
+- **Có kết quả** → RAR dùng được bình thường.
+- **Không có gì** → chỉ dùng được **.zip**. App vẫn chạy tốt vì ZIP được giải nén
+  bằng thư viện chuẩn của Python; trang chủ sẽ tự hiện cảnh báo nhắc người dùng
+  nén thành .zip. Nếu bắt buộc phải nhận RAR, gửi yêu cầu cho support
+  PythonAnywhere cài `unar`.
+
+### 3. Tạo virtualenv và cài thư viện
+
+```bash
+mkvirtualenv bienmuc --python=python3.10
+pip install Flask openpyxl rarfile
+```
+
+Ghi lại đường dẫn virtualenv để điền ở bước sau: `/home/<tài_khoản>/.virtualenvs/bienmuc`
+
+### 4. Tạo web app
+
+Tab **Web → Add a new web app**:
+
+1. Chọn **Manual configuration** (đừng chọn "Flask" — nó tạo sẵn app mẫu đè lên).
+2. Chọn Python **3.10** trở lên.
+
+### 5. Cấu hình 3 mục trong tab Web
+
+| Mục | Giá trị |
+|---|---|
+| **Source code** | `/home/<tài_khoản>/Di_van_chuyen-doi-so/app` |
+| **Virtualenv** | `/home/<tài_khoản>/.virtualenvs/bienmuc` |
+| **Static files** | URL `/static/` → Directory `/home/<tài_khoản>/Di_van_chuyen-doi-so/app/static/` |
+
+### 6. Sửa tệp WSGI
+
+Bấm vào đường dẫn tệp WSGI trong tab Web (dạng
+`/var/www/<tài_khoản>_pythonanywhere_com_wsgi.py`), **xoá hết** nội dung có sẵn
+rồi dán nội dung của [wsgi_pythonanywhere.py](wsgi_pythonanywhere.py), sửa
+`USERNAME`, `PROJECT` và `SECRET_KEY` cho khớp.
+
+Sinh `SECRET_KEY` ngẫu nhiên:
+
+```bash
+python3 -c "import secrets; print(secrets.token_hex(32))"
+```
+
+### 7. Chạy
+
+Bấm nút **Reload** màu xanh trong tab Web, mở
+`https://<tài_khoản>.pythonanywhere.com`.
+
+### Giới hạn cần biết
+
+- **Dung lượng đĩa** tài khoản free khá nhỏ (xem tab Files). Tệp nén + thư mục
+  giải nén + tệp kết quả đều nằm trong `app/jobs/`, nên đặt `MAX_UPLOAD_MB` vừa
+  phải và `JOB_TTL_HOURS` ngắn.
+- **Cỡ request** bị máy chủ giới hạn, tệp quá lớn sẽ bị chặn trước khi tới app.
+  Hãy thử với tệp thật để biết ngưỡng chấp nhận được.
+- **Tài khoản free** chỉ chạy một worker — đúng như app yêu cầu — nhưng web app
+  bị tự tắt sau 3 tháng nếu không bấm gia hạn trong tab Web.
+- Nếu worker bị khởi động lại giữa chừng, job đang chạy sẽ mất và người dùng cần
+  tải lên lại.
+
+### Cập nhật code về sau
+
+```bash
+cd ~/Di_van_chuyen-doi-so && git pull
+```
+
+rồi bấm **Reload** ở tab Web.

@@ -12,6 +12,7 @@ Chạy:  python app.py       ->  http://127.0.0.1:5000
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import threading
 import time
@@ -36,7 +37,8 @@ JOBS_DIR.mkdir(exist_ok=True)
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_BYTES
-app.secret_key = "chuyen-doi-so-ho-so-luu-tru"
+# Khi triển khai thật phải đặt biến môi trường SECRET_KEY (dùng để ký cookie phiên).
+app.secret_key = os.environ.get("SECRET_KEY") or "dev-only-khong-dung-cho-production"
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
