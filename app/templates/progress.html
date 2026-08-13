@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Đang xử lý — Chuyển đổi số hồ sơ lưu trữ{% endblock %}
+
+{% block content %}
+<noscript>
+  <meta http-equiv="refresh" content="3">
+  <div class="alert alert-info">
+    Trình duyệt đang tắt JavaScript nên trang sẽ tự tải lại mỗi 3 giây thay cho
+    thanh tiến trình động.
+  </div>
+</noscript>
+
+<section class="card" id="panel" data-job="{{ job_id }}">
+  <div class="proc-head">
+    <div>
+      <h1 id="title">Đang xử lý…</h1>
+      <p class="lead" id="source">Nguồn: <b>{{ job.source_name }}</b></p>
+    </div>
+    <div class="ring" id="ring" style="--p: {{ snapshot.percent }}">
+      <span id="ring-num">{{ snapshot.percent | round | int }}</span><small>%</small>
+    </div>
+  </div>
+
+  <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+       aria-valuenow="{{ snapshot.percent | round | int }}">
+    <div class="bar-fill" id="fill" style="width: {{ snapshot.percent }}%"></div>
+  </div>
+
+  <p class="proc-msg" id="msg">
+    <span class="dot" id="dot"></span>
+    <span id="msg-text">{{ snapshot.message }}</span>
+    <b id="counter">{% if snapshot.total %}{{ snapshot.current }}/{{ snapshot.total }}{% endif %}</b>
+  </p>
+
+  <ol class="steps" id="steps">
+    {% for key, label, lo, hi in stages %}
+    <li data-stage="{{ key }}" class="{% if loop.index0 < snapshot.stage_index %}done{% elif loop.index0 == snapshot.stage_index %}active{% endif %}">
+      <span class="step-dot"></span>
+      <span class="step-label">{{ label }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+
+  <div class="alert alert-error" id="error" {% if not snapshot.error %}hidden{% endif %}>
+    <span id="error-text">{{ snapshot.error or '' }}</span>
+  </div>
+
+  <div class="actions" id="fail-actions" {% if not snapshot.error %}hidden{% endif %}>
+    <a class="btn btn-primary" href="{{ url_for('index') }}">Thử lại với tệp khác</a>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Nhật ký xử lý</h2>
+  <ul class="loglist" id="log">
+    {% for line in snapshot.log %}<li>{{ line }}</li>{% endfor %}
+  </ul>
+</section>
+
+<script>
+(function () {
+  const jobId = document.getElementById('panel').dataset.job;
+  const fill  = document.getElementById('fill');
+  const bar   = fill.parentElement;
+  const ring  = document.getElementById('ring');
+  const rnum  = document.getElementById('ring-num');
+  const msg   = document.getElementById('msg-text');
+  const cnt   = document.getElementById('counter');
+  const log   = document.getElementById('log');
+  const steps = [...document.querySelectorAll('#steps li')];
+  const errBox = document.getElementById('error');
+  const errTxt = document.getElementById('error-text');
+  const failActions = document.getElementById('fail-actions');
+  const dot   = document.getElementById('dot');
+  const title = document.getElementById('title');
+
+  let shown = log.children.length;
+  let misses = 0;
+
+  function render(s) {
+    fill.style.width = s.percent + '%';
+    ring.style.setProperty('--p', s.percent);
+    rnum.textContent = Math.round(s.percent);
+    bar.setAttribute('aria-valuenow', Math.round(s.percent));
+    msg.textContent = s.message;
+    cnt.textContent = s.total ? s.current + '/' + s.total : '';
+    document.title = Math.round(s.percent) + '% — Đang xử lý';
+
+    steps.forEach((li, i) => {
+      li.classList.toggle('done', i < s.stage_index);
+      li.classList.toggle('active', i === s.stage_index && !s.done);
+    });
+
+    for (let i = shown; i < s.log.length; i++) {
+      const li = document.createElement('li');
+      li.textContent = s.log[i];
+      li.className = 'fresh';
+      log.appendChild(li);
+    }
+    if (s.log.length > shown) log.scrollTop = log.scrollHeight;
+    shown = s.log.length;
+
+    if (s.error) {
+      errTxt.textContent = s.error;
+      errBox.hidden = false;
+      failActions.hidden = false;
+      dot.classList.add('stopped');
+      bar.classList.add('failed');
+      title.textContent = 'Xử lý thất bại';
+      document.title = 'Thất bại — Chuyển đổi số hồ sơ lưu trữ';
+      return true;
+    }
+    if (s.done) {
+      title.textContent = 'Hoàn tất, đang mở kết quả…';
+      window.location = s.redirect || ('/job/' + jobId);
+      return true;
+    }
+    return false;
+  }
+
+  async function poll() {
+    try {
+      const res = await fetch('/api/job/' + jobId, { cache: 'no-store' });
+      if (!res.ok) throw new Error(res.status);
+      misses = 0;
+      if (render(await res.json())) return;
+    } catch (e) {
+      if (++misses >= 10) {
+        errTxt.textContent = 'Mất kết nối tới máy chủ. Hãy tải lại trang.';
+        errBox.hidden = false;
+        failActions.hidden = false;
+        return;
+      }
+    }
+    setTimeout(poll, 500);
+  }
+  poll();
+})();
+</script>
+{% endblock %}

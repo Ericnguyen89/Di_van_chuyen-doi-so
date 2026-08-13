@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Kết quả — Chuyển đổi số hồ sơ lưu trữ{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="done-head">
+    <span class="check" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor"
+           stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20 6 9 17l-5-5"/>
+      </svg>
+    </span>
+    <div>
+      <h1>Đã xử lý xong</h1>
+      <p class="lead">
+        Nguồn <b>{{ source_name }}</b> · thư mục lớn <code>{{ report.root_name }}</code>
+        · giải nén bằng <code>{{ report.backend }}</code>
+      </p>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><b>{{ report.xa | length }}</b><span>thư mục con</span></div>
+    <div class="stat"><b>{{ report.total_hoso }}</b><span>hồ sơ</span></div>
+    <div class="stat"><b>{{ report.total_vanban }}</b><span>văn bản</span></div>
+    <div class="stat {{ 'warn' if report.warnings else '' }}">
+      <b>{{ report.warnings | length }}</b><span>cảnh báo</span>
+    </div>
+  </div>
+
+  <div class="actions">
+    {% if report.output_path %}
+    <a class="btn btn-primary" href="{{ url_for('download', job_id=job_id) }}">
+      Tải tệp {{ download_name }}
+    </a>
+    {% endif %}
+    <a class="btn btn-ghost" href="{{ url_for('index') }}">Xử lý tệp khác</a>
+  </div>
+</section>
+
+<section class="card">
+  <h2>Chi tiết theo thư mục con</h2>
+  <div class="table-scroll">
+    <table class="map">
+      <thead>
+        <tr><th>Thư mục con</th><th>Sheet đầu ra</th><th>Số hồ sơ</th><th>Số văn bản</th><th>Khoảng hồ sơ</th></tr>
+      </thead>
+      <tbody>
+        {% for xa in report.xa %}
+        <tr>
+          <td>{{ xa.folder }}</td>
+          <td><code>{{ xa.sheet_name }}</code></td>
+          <td class="num">{{ xa.so_ho_so }}</td>
+          <td class="num">{{ xa.so_van_ban }}</td>
+          <td>{% if xa.hoso_numbers %}HS {{ xa.hoso_numbers | min }} – {{ xa.hoso_numbers | max }}{% else %}—{% endif %}</td>
+        </tr>
+        {% if xa.errors %}
+        <tr class="err-row"><td colspan="5">
+          <b>Tệp lỗi:</b>
+          <ul>{% for e in xa.errors %}<li>{{ e }}</li>{% endfor %}</ul>
+        </td></tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+{% if report.warnings %}
+<section class="card">
+  <h2>Cảnh báo dữ liệu <span class="pill warn">{{ report.warnings | length }}</span></h2>
+  <p class="note">
+    Các dòng này vẫn được xuất. Ô thiếu dữ liệu ở tệp nguồn được để trống đúng như
+    nguồn — cảnh báo chỉ liệt kê ở đây, không ghi vào tệp Excel.
+  </p>
+  <details open>
+    <summary>Xem danh sách</summary>
+    <ul class="loglist warns">
+      {% for w in report.warnings[:400] %}<li>{{ w }}</li>{% endfor %}
+    </ul>
+    {% if report.warnings | length > 400 %}
+    <p class="note">… và {{ report.warnings | length - 400 }} cảnh báo khác.</p>
+    {% endif %}
+  </details>
+</section>
+{% endif %}
+
+{% if report.skipped %}
+<section class="card">
+  <h2>Tệp bị bỏ qua <span class="pill">{{ report.skipped | length }}</span></h2>
+  <ul class="loglist">
+    {% for s in report.skipped[:200] %}<li>{{ s }}</li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+{% endblock %}

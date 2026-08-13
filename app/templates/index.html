@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="card hero">
+  <h1>Tải lên tệp nén hồ sơ</h1>
+  <p class="lead">
+    Chọn tệp <b>.zip</b> hoặc <b>.rar</b> chứa thư mục lớn, bên trong là các thư mục con
+    theo tên xã, mỗi thư mục có các tệp hồ sơ đặt tên <code>HS &lt;số&gt;.xlsx</code>.
+  </p>
+
+  <form method="post" action="{{ url_for('process') }}" enctype="multipart/form-data" id="form">
+    <label class="dropzone" id="drop" tabindex="0">
+      <input type="file" name="archive" id="file" accept=".zip,.rar" hidden>
+      <span class="dz-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor"
+             stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+          <path d="M7 9l5-5 5 5"/><path d="M12 4v12"/>
+        </svg>
+      </span>
+      <span class="dz-main" id="dz-main">Kéo thả tệp vào đây hoặc bấm để chọn</span>
+      <span class="dz-sub" id="dz-sub">Tối đa {{ max_mb }} MB · {{ allowed }}</span>
+    </label>
+
+    <div class="upload-bar" id="upbar" hidden>
+      <div class="upload-track"><div class="upload-fill" id="upfill"></div></div>
+      <span class="upload-text" id="uptext">Đang tải lên… 0%</span>
+    </div>
+
+    <div class="actions">
+      <button type="submit" class="btn btn-primary" id="submit" disabled>
+        Phân tích và xuất biên mục
+      </button>
+      <button type="button" class="btn btn-ghost" id="clear" hidden>Chọn tệp khác</button>
+    </div>
+    <p class="err" id="err" hidden></p>
+  </form>
+</section>
+
+<section class="card">
+  <h2>Quy tắc chuyển đổi</h2>
+  <div class="table-scroll">
+    <table class="map">
+      <thead>
+        <tr><th>Cột đầu ra</th><th>Nguồn dữ liệu</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Hồ sơ số</td><td>Số trong tên tệp <code>HS &lt;số&gt;.xlsx</code> — chỉ ghi ở dòng đầu mỗi block hồ sơ, các dòng sau để trống</td></tr>
+        <tr><td>STT</td><td>Số thứ tự văn bản, đánh lại từ 1 trong mỗi hồ sơ, hiển thị 2 chữ số (<code>01</code>)</td></tr>
+        <tr><td>Số, ký hiệu văn bản</td><td><code>SỐ, KÝ HIỆU VĂN BẢN</code></td></tr>
+        <tr><td>Ngày tháng năm văn bản</td><td><code>NGÀY THÁNG NĂM VĂN BẢN</code> (chuẩn hoá dd/mm/yyyy)</td></tr>
+        <tr><td>Tác giả văn bản</td><td><code>TÁC GIẢ VĂN BẢN</code></td></tr>
+        <tr><td>Tên loại và trích yếu nội dung văn bản</td><td><code>TRÍCH YẾU</code></td></tr>
+        <tr><td>Tờ số/ Trang số</td><td><code>TỪ TỜ</code> – <code>ĐẾN TỜ</code>, dạng 2 chữ số <code>01-02</code></td></tr>
+        <tr><td>Ghi chú</td><td><code>MỨC ĐỘ TIN CẬY</code> — Bản gốc / Bản chính / Bản photocopy / Bản sao</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="notes">
+    <p class="note">
+      <b>Sheet lấy động.</b> Mỗi thư mục con sinh ra một sheet mang đúng tên thư mục đó —
+      <code>QUE HIEP</code> cho sheet <code>QUE HIEP</code>. Số lượng xã không giới hạn.
+    </p>
+    <p class="note">
+      <b>Trung thực với nguồn.</b> Ô nguồn rỗng thì ô đầu ra cũng rỗng; chương trình không
+      tự điền thay giá trị thiếu. Cảnh báo dữ liệu chỉ hiển thị trên trang kết quả.
+    </p>
+    <p class="note">
+      <b>Đọc RAR:</b>
+      {% if rar_backends %}<span class="pill ok">{{ rar_backends | join(', ') }}</span>
+      {% else %}<span class="pill bad">chưa có công cụ</span>
+      cài thêm <code>brew install unar</code> hoặc <code>pip install rarfile</code>
+      {% endif %}
+    </p>
+  </div>
+</section>
+
+<script>
+(function () {
+  const form   = document.getElementById('form');
+  const drop   = document.getElementById('drop');
+  const input  = document.getElementById('file');
+  const main   = document.getElementById('dz-main');
+  const sub    = document.getElementById('dz-sub');
+  const submit = document.getElementById('submit');
+  const clear  = document.getElementById('clear');
+  const upbar  = document.getElementById('upbar');
+  const upfill = document.getElementById('upfill');
+  const uptext = document.getElementById('uptext');
+  const err    = document.getElementById('err');
+  const ALLOWED = ['.zip', '.rar'];
+
+  const fmt = b => b > 1048576 ? (b / 1048576).toFixed(1) + ' MB'
+                               : (b / 1024).toFixed(0) + ' KB';
+
+  function showError(msg) {
+    err.textContent = msg;
+    err.hidden = false;
+    drop.classList.add('invalid');
+    submit.disabled = true;
+  }
+
+  function pick() {
+    err.hidden = true;
+    drop.classList.remove('invalid');
+    if (!input.files.length) return;
+    const f = input.files[0];
+    const ext = f.name.slice(f.name.lastIndexOf('.')).toLowerCase();
+    main.textContent = f.name;
+    sub.textContent = fmt(f.size);
+    drop.classList.add('has-file');
+    clear.hidden = false;
+    if (!ALLOWED.includes(ext)) {
+      showError('Chỉ nhận tệp .zip hoặc .rar — bạn đã chọn "' + ext + '".');
+      return;
+    }
+    submit.disabled = false;
+  }
+
+  input.addEventListener('change', pick);
+  drop.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+  });
+  ['dragenter', 'dragover'].forEach(ev =>
+    drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(ev =>
+    drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', e => { input.files = e.dataTransfer.files; pick(); });
+
+  clear.addEventListener('click', () => {
+    input.value = '';
+    main.textContent = 'Kéo thả tệp vào đây hoặc bấm để chọn';
+    sub.textContent = 'Tối đa {{ max_mb }} MB · {{ allowed }}';
+    drop.classList.remove('has-file', 'invalid');
+    clear.hidden = true;
+    submit.disabled = true;
+    err.hidden = true;
+  });
+
+  // Tải lên bằng XHR để hiển thị % tải lên, sau đó chuyển sang trang tiến trình.
+  form.addEventListener('submit', e => {
+    if (!input.files.length) return;
+    e.preventDefault();
+    submit.disabled = true;
+    submit.textContent = 'Đang tải lên…';
+    upbar.hidden = false;
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', form.action);
+    xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+    xhr.upload.addEventListener('progress', ev => {
+      if (!ev.lengthComputable) return;
+      const pct = Math.round(ev.loaded / ev.total * 100);
+      upfill.style.width = pct + '%';
+      uptext.textContent = 'Đang tải lên… ' + pct + '% (' + fmt(ev.loaded) + ' / ' + fmt(ev.total) + ')';
+      if (pct === 100) uptext.textContent = 'Đã tải xong, đang khởi động xử lý…';
+    });
+    xhr.addEventListener('load', () => {
+      let data = {};
+      try { data = JSON.parse(xhr.responseText); } catch (_) {}
+      if (xhr.status === 200 && data.url) { window.location = data.url; return; }
+      upbar.hidden = true;
+      submit.textContent = 'Phân tích và xuất biên mục';
+      showError(data.error || 'Tải lên thất bại (mã ' + xhr.status + ').');
+    });
+    xhr.addEventListener('error', () => {
+      upbar.hidden = true;
+      submit.textContent = 'Phân tích và xuất biên mục';
+      showError('Mất kết nối tới máy chủ khi đang tải lên.');
+    });
+    xhr.send(new FormData(form));
+  });
+})();
+</script>
+{% endblock %}

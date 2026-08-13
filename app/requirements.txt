@@ -1,0 +1,4 @@
+Flask>=3.0
+openpyxl>=3.1
+# Tuỳ chọn: backend đọc RAR dự phòng khi máy không có bsdtar/unar/unrar
+rarfile>=4.2

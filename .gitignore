@@ -1,0 +1,20 @@
+# --- Dữ liệu hồ sơ lưu trữ: KHÔNG đưa lên GitHub ---
+# Đây là văn bản hành chính thật, chỉ nằm trên máy cục bộ.
+BM/
+*.rar
+*.zip
+Bien muc*.xlsx
+Biên mục*.xlsx
+
+# --- Rác hệ điều hành & Python ---
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# --- Thư mục làm việc tạm của web app ---
+app/jobs/
+
+# --- Tệp khoá của Excel khi đang mở tệp ---
+~$*
